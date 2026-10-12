@@ -74,17 +74,32 @@ def _normalize_slice(arr: np.ndarray) -> np.ndarray:
     return arr
 
 
+def _to_hwc(frame: np.ndarray, affine: np.ndarray) -> np.ndarray:
+    """
+    Turn a nibabel (x, y, C) slice into a displayable (H, W, C) image.
+    Rows follow y and columns follow x; an axis is reversed when its affine diagonal is positive.
+    """
+    out = frame.transpose(1, 0, 2)
+    if affine[1, 1] > 0:
+        out = out[::-1]
+    if affine[0, 0] > 0:
+        out = out[:, ::-1]
+    return np.ascontiguousarray(out)
+
+
 def read_nii(path: Path, res: Optional[Tuple[int, int]] = None) -> np.ndarray:
     """
     Read echocardiography videos in NIfTI format and return as a numpy array of shape (T, H, W, C).
     """
     img = nib.load(str(path))
     dataobj = img.dataobj
+    affine = img.affine
     shp = img.shape
 
     frames: List[np.ndarray] = []
     if len(shp) == 2:
         frame = _normalize_slice(np.asarray(dataobj))
+        frame = _to_hwc(frame, affine)
         if res is not None:
             frame = crop_and_scale(frame, res)
         frames.append(frame)
@@ -92,6 +107,7 @@ def read_nii(path: Path, res: Optional[Tuple[int, int]] = None) -> np.ndarray:
         T = int(shp[-1])
         for idx in range(T):
             frame = _normalize_slice(np.asarray(dataobj[..., idx]))
+            frame = _to_hwc(frame, affine)
             if res is not None:
                 frame = crop_and_scale(frame, res)
             frames.append(frame)

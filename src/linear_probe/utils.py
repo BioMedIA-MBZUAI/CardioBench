@@ -7,6 +7,19 @@ import torch
 from functools import lru_cache
 
 
+def _to_hw(slice_u8: np.ndarray, affine: np.ndarray) -> np.ndarray:
+    """
+    Turn a nibabel (x, y) slice into a displayable (H, W) image.
+    Rows follow y and columns follow x; an axis is reversed when its affine diagonal is positive.
+    """
+    out = slice_u8.T
+    if affine[1, 1] > 0:
+        out = out[::-1]
+    if affine[0, 0] > 0:
+        out = out[:, ::-1]
+    return np.ascontiguousarray(out)
+
+
 def preprocess_one_frame(frame_hwC: np.ndarray, preprocess_val) -> torch.Tensor:
     if frame_hwC.ndim == 2:
         frame_hwC = frame_hwC[..., None]
@@ -126,6 +139,7 @@ def read_nii(p: Path, res=None) -> np.ndarray:
         smax = float(slice_.max()) if slice_.size else 0.0
         slice_ = (slice_ - smin) / (smax - smin) if smax > smin else slice_ * 0.0
         slice_u8 = (slice_ * 255.0).astype(np.uint8)
+        slice_u8 = _to_hw(slice_u8, img.affine)
         if res is not None:
             slice_u8 = crop_and_scale(slice_u8, res=res)
         if slice_u8.ndim == 2:
@@ -145,6 +159,7 @@ def read_nii(p: Path, res=None) -> np.ndarray:
             smax = float(slice_.max()) if slice_.size else 0.0
             slice_ = (slice_ - smin) / (smax - smin) if smax > smin else slice_ * 0.0
             slice_u8 = (slice_ * 255.0).astype(np.uint8)
+            slice_u8 = _to_hw(slice_u8, img.affine)
             if res is not None:
                 slice_u8 = crop_and_scale(slice_u8, res=res)
             if slice_u8.ndim == 2:
@@ -177,6 +192,7 @@ def read_one_nii_frame(p: Path, idx: int, res=None) -> np.ndarray:
     else:
         slice_ = slice_ * 0.0
     slice_u8 = (slice_ * 255.0).astype(np.uint8)
+    slice_u8 = _to_hw(slice_u8, img.affine)
     if res is not None:
         slice_u8 = crop_and_scale(slice_u8, res=res)
     if slice_u8.ndim == 2:
